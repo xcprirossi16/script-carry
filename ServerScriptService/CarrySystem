@@ -1,0 +1,62 @@
+-- ServerScriptService/CarrySystem
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+-- RemoteEvents
+local RequestCarry = Instance.new("RemoteEvent")
+RequestCarry.Name = "RequestCarry"
+RequestCarry.Parent = ReplicatedStorage
+
+local RespondCarry = Instance.new("RemoteEvent")
+RespondCarry.Name = "RespondCarry"
+RespondCarry.Parent = ReplicatedStorage
+
+local DropCarry = Instance.new("RemoteEvent")
+DropCarry.Name = "DropCarry"
+DropCarry.Parent = ReplicatedStorage
+
+-- untuk simpan siapa yang lagi carry siapa
+local carrying = {}
+
+-- Request Carry
+RequestCarry.OnServerEvent:Connect(function(player, target)
+	if target and target ~= player then
+		RespondCarry:FireClient(target, player) -- kirim request ke target
+	end
+end)
+
+-- Response (terima / tolak)
+RespondCarry.OnServerEvent:Connect(function(player, accepted, requester)
+	if accepted then
+		local char = player.Character
+		local reqChar = requester.Character
+		if char and reqChar then
+			local root = char:FindFirstChild("HumanoidRootPart")
+			local reqRoot = reqChar:FindFirstChild("HumanoidRootPart")
+			if root and reqRoot then
+				local weld = Instance.new("Motor6D")
+				weld.Part0 = reqRoot
+				weld.Part1 = root
+				weld.C0 = CFrame.new(0, 1, 1) -- posisi di punggung
+				weld.Parent = reqRoot
+
+				char.Humanoid.PlatformStand = true -- biar kaki ga ikut jalan
+				carrying[player] = {weld = weld, carrier = requester}
+			end
+		end
+		DropCarry:FireClient(requester, player) -- kasih tombol drop ke yang nge-carry
+	else
+		-- kalau ditolak tidak ada aksi
+	end
+end)
+
+-- Drop carry
+DropCarry.OnServerEvent:Connect(function(player, target)
+	if carrying[target] and carrying[target].carrier == player then
+		local weld = carrying[target].weld
+		if weld then weld:Destroy() end
+		if target.Character then
+			target.Character.Humanoid.PlatformStand = false
+		end
+		carrying[target] = nil
+	end
+end)
