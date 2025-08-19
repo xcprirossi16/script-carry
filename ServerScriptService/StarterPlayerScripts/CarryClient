@@ -1,0 +1,160 @@
+-- StarterPlayerScripts/CarryClient
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+
+-- RemoteEvents
+local RequestCarry = ReplicatedStorage:WaitForChild("RequestCarry")
+local RespondCarry = ReplicatedStorage:WaitForChild("RespondCarry")
+local DropCarry = ReplicatedStorage:WaitForChild("DropCarry")
+
+-- GUI utama
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "CarryUI"
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- Helper buat bikin tombol modern
+local function createButton(name, text, size, pos, parent, color)
+	local btn = Instance.new("TextButton")
+	btn.Name = name
+	btn.Size = size
+	btn.Position = pos
+	btn.Text = text
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 18
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.BackgroundColor3 = color or Color3.fromRGB(60, 60, 60)
+	btn.AutoButtonColor = true
+	btn.Parent = parent
+
+	-- Rounded corner
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 12)
+	corner.Parent = btn
+
+	-- Hover effect
+	btn.MouseEnter:Connect(function()
+		btn.BackgroundColor3 = btn.BackgroundColor3:lerp(Color3.fromRGB(90,90,90), 0.5)
+	end)
+	btn.MouseLeave:Connect(function()
+		btn.BackgroundColor3 = color or Color3.fromRGB(60,60,60)
+	end)
+
+	return btn
+end
+
+-- Carry Button
+local CarryButton = createButton(
+	"CarryButton", "Carry",
+	UDim2.new(0, 140, 0, 45),
+	UDim2.new(0.5, -70, 0.9, 0),
+	ScreenGui,
+	Color3.fromRGB(0, 120, 255)
+)
+CarryButton.Visible = false
+
+-- Frame request
+local RequestFrame = Instance.new("Frame", ScreenGui)
+RequestFrame.Size = UDim2.new(0, 260, 0, 130)
+RequestFrame.Position = UDim2.new(0.5, -130, 0.65, 0)
+RequestFrame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+RequestFrame.Visible = false
+
+local corner = Instance.new("UICorner", RequestFrame)
+corner.CornerRadius = UDim.new(0, 16)
+
+local RequestLabel = Instance.new("TextLabel", RequestFrame)
+RequestLabel.Size = UDim2.new(1, 0, 0.5, 0)
+RequestLabel.BackgroundTransparency = 1
+RequestLabel.Text = ""
+RequestLabel.Font = Enum.Font.GothamBold
+RequestLabel.TextSize = 18
+RequestLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+
+local AcceptBtn = createButton(
+	"AcceptBtn", "Terima",
+	UDim2.new(0.5, 0, 0.35, 0),
+	UDim2.new(0, 0, 0.65, 0),
+	RequestFrame,
+	Color3.fromRGB(0, 170, 80)
+)
+
+local DeclineBtn = createButton(
+	"DeclineBtn", "Tolak",
+	UDim2.new(0.5, 0, 0.35, 0),
+	UDim2.new(0.5, 0, 0.65, 0),
+	RequestFrame,
+	Color3.fromRGB(200, 50, 50)
+)
+
+-- Tombol Drop
+local DropBtn = createButton(
+	"DropBtn", "Drop",
+	UDim2.new(0, 140, 0, 45),
+	UDim2.new(0.5, -70, 0.8, 0),
+	ScreenGui,
+	Color3.fromRGB(255, 140, 0)
+)
+DropBtn.Visible = false
+
+-- State
+local targetPlayer = nil
+local requesterPlayer = nil
+
+-- Klik player lain buat munculin tombol carry
+mouse.Button1Down:Connect(function()
+	if mouse.Target then
+		local targetHumanoid = mouse.Target.Parent:FindFirstChild("Humanoid")
+		if not targetHumanoid then
+			targetHumanoid = mouse.Target.Parent.Parent:FindFirstChild("Humanoid")
+		end
+		if targetHumanoid then
+			local target = Players:GetPlayerFromCharacter(targetHumanoid.Parent)
+			if target and target ~= player then
+				targetPlayer = target
+				CarryButton.Visible = true
+			end
+		end
+	end
+end)
+
+-- Tekan tombol carry
+CarryButton.MouseButton1Click:Connect(function()
+	if targetPlayer then
+		RequestCarry:FireServer(targetPlayer)
+		CarryButton.Visible = false
+	end
+end)
+
+-- Saat menerima request
+RespondCarry.OnClientEvent:Connect(function(fromPlayer)
+	requesterPlayer = fromPlayer
+	RequestLabel.Text = fromPlayer.Name .. " ingin menggendongmu!"
+	RequestFrame.Visible = true
+end)
+
+AcceptBtn.MouseButton1Click:Connect(function()
+	if requesterPlayer then
+		RespondCarry:FireServer(true, requesterPlayer)
+		RequestFrame.Visible = false
+	end
+end)
+
+DeclineBtn.MouseButton1Click:Connect(function()
+	if requesterPlayer then
+		RespondCarry:FireServer(false, requesterPlayer)
+		RequestFrame.Visible = false
+	end
+end)
+
+-- Saat dapat tombol Drop
+DropCarry.OnClientEvent:Connect(function(target)
+	DropBtn.Visible = true
+	DropBtn.MouseButton1Click:Connect(function()
+		DropCarry:FireServer(target)
+		DropBtn.Visible = false
+	end)
+end)
